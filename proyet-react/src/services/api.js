@@ -25,7 +25,7 @@ export async function solicitar(ruta, opciones = {}) {
     if (res.status === 401) {
       if (!esTokenRealJWT) {
         console.warn(`[Sesión local] El endpoint ${ruta} devolvió 401.`);
-        return ruta.includes('/builds') ? [] : null;
+        return ruta.includes('/builders') ? [] : null;
       }
       borrarSesion();
       window.dispatchEvent(new Event('sesion-expirada'));
@@ -38,7 +38,7 @@ export async function solicitar(ruta, opciones = {}) {
 
     return res.status === 204 ? null : res.json();
   } catch (error) {
-    if (!esTokenRealJWT && ruta.includes('/builds')) {
+    if (!esTokenRealJWT && ruta.includes('/builders')) {
       return [];
     }
     throw error;

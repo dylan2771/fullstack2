@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { calcularConsumoTotalWatts, obtenerFuenteRecomendadaWatts } from '../../logica/armador';
 import { formatearCLP, calcularIVA, calcularTotalConIVA } from '../../logica/formato';
+import { componentesService } from '../../services/componentes';
+import { leerSesion } from '../../services/sesion';
 
 const LISTA_PRODUCTOS_COMPLETA = [
   // --- COMPONENTES PC ---
@@ -41,6 +43,7 @@ export const CalculadoraWatts = ({ onGuardarCotizacion }) => {
   const [categoriaFiltro, setCategoriaFiltro] = useState('TODAS');
   const [nombreCotizacion, setNombreCotizacion] = useState('');
   const [mensajeCopiado, setMensajeCopiado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
   const productosFiltrados = LISTA_PRODUCTOS_COMPLETA.filter(p => {
     const cumpleTipo = tipoSeccion === 'todos' || p.tipo === tipoSeccion;
@@ -73,8 +76,8 @@ export const CalculadoraWatts = ({ onGuardarCotizacion }) => {
     setTimeout(() => setMensajeCopiado(false), 2500);
   };
 
-  const handleGuardar = () => {
-    if (seleccionados.length === 0 || typeof onGuardarCotizacion !== 'function') return;
+  const handleGuardar = async () => {
+    if (seleccionados.length === 0 || guardando) return;
 
     let cpuId = null;
     let gpuId = null;
@@ -94,27 +97,44 @@ export const CalculadoraWatts = ({ onGuardarCotizacion }) => {
     });
 
     const nombreFinal = nombreCotizacion.trim() || 'Armado PC Personalizado';
+    const sesionActual = leerSesion();
+    const userIdActual = Number(sesionActual?.usuario?.id) || 1;
 
-    onGuardarCotizacion({
-      nombreEnsamble: nombreFinal, // 👈 Obligatorio para el DTO del backend
-      titulo: nombreFinal,         // Mantenido para el frontend
+    const datosPayload = {
+      nombreEnsamble: nombreFinal,
+      titulo: nombreFinal,
       items: seleccionados,
       totalWatts,
       fuenteRecomendada,
       subtotal: subtotalPrecio,
       iva: ivaCalculado,
       totalFinal: totalConIVA,
-      userId: 1,
+      userId: userIdActual,
       cpuId: cpuId || 2,
       gpuId: gpuId || 1,
       motherboardId: motherboardId || 21,
       ramId: ramId || 6,
       storageId: storageId || 7,
       psuId: psuId || 22
-    });
+    };
 
-    setNombreCotizacion('');
-    setSeleccionados([]);
+    try {
+      setGuardando(true);
+      const respuestaBackend = await componentesService.crearBuilder(datosPayload);
+      alert('¡Cotización guardada exitosamente en el servidor!');
+
+      if (typeof onGuardarCotizacion === 'function') {
+        onGuardarCotizacion(respuestaBackend || datosPayload);
+      }
+
+      setNombreCotizacion('');
+      setSeleccionados([]);
+    } catch (error) {
+      console.error('Error al guardar en el backend:', error);
+      alert('Error al guardar en el servidor: ' + error.message);
+    } finally {
+      setGuardando(false);
+    }
   };
 
   return (
@@ -284,31 +304,27 @@ export const CalculadoraWatts = ({ onGuardarCotizacion }) => {
               </div>
             </div>
 
-            {typeof onGuardarCotizacion === 'function' && (
-              <div className="mb-3">
-                <input
-                  type="text"
-                  className="form-control form-control-sm text-white"
-                  style={{ backgroundColor: '#0B0F19', border: '1px solid #1F2937', borderRadius: '6px' }}
-                  placeholder="Nombre de tu PC (Ej: PC Gamer)"
-                  value={nombreCotizacion}
-                  onChange={(e) => setNombreCotizacion(e.target.value)}
-                />
-              </div>
-            )}
+            <div className="mb-3">
+              <input
+                type="text"
+                className="form-control form-control-sm text-white"
+                style={{ backgroundColor: '#0B0F19', border: '1px solid #1F2937', borderRadius: '6px' }}
+                placeholder="Nombre de tu PC (Ej: PC Gamer)"
+                value={nombreCotizacion}
+                onChange={(e) => setNombreCotizacion(e.target.value)}
+              />
+            </div>
 
             <div className="d-grid gap-2">
-              {typeof onGuardarCotizacion === 'function' && (
-                <button 
-                  type="button"
-                  className="btn fw-bold py-2 shadow-sm" 
-                  style={{ backgroundColor: seleccionados.length > 0 ? '#00FF66' : '#1F2937', color: seleccionados.length > 0 ? '#000' : '#6C757D', border: 'none', borderRadius: '8px' }}
-                  disabled={seleccionados.length === 0}
-                  onClick={handleGuardar}
-                >
-                  💾 Guardar Cotización
-                </button>
-              )}
+              <button 
+                type="button"
+                className="btn fw-bold py-2 shadow-sm" 
+                style={{ backgroundColor: seleccionados.length > 0 ? '#00FF66' : '#1F2937', color: seleccionados.length > 0 ? '#000' : '#6C757D', border: 'none', borderRadius: '8px' }}
+                disabled={seleccionados.length === 0 || guardando}
+                onClick={handleGuardar}
+              >
+                {guardando ? '⏳ Guardando...' : '💾 Guardar Cotización'}
+              </button>
               <button 
                 type="button"
                 className="btn btn-outline-success fw-bold py-2" 

@@ -13,7 +13,7 @@ export function Cotizaciones({ usuario, onAgregar }) {
     const cargarCotizacionesBackend = async () => {
       if (!usuario) return;
       try {
-        const data = await solicitar('/api/v1/builds');
+        const data = await solicitar('/api/v1/builders');
         if (Array.isArray(data)) {
           const mapeadas = data.map((item) => ({
             id: String(item.id || `COT-${Date.now().toString().slice(-5)}`),
@@ -55,14 +55,13 @@ export function Cotizaciones({ usuario, onAgregar }) {
   }
 
   const handleGuardarCotizacion = async (datosCotizacion) => {
-    // CORREGIDO: Usamos directamente los datos que vienen de CalculadoraWatts (incluyendo nombreEnsamble y IDs)
     const nuevaPayload = {
       ...datosCotizacion,
       userId: usuario.id || 1
     };
 
     try {
-      const respuestaBackend = await solicitar('/api/v1/builds', {
+      const respuestaBackend = await solicitar('/api/v1/builders', {
         method: 'POST',
         body: JSON.stringify(nuevaPayload),
       });
@@ -93,7 +92,7 @@ export function Cotizaciones({ usuario, onAgregar }) {
 
   const handleEliminarCotizacion = async (id) => {
     try {
-      await solicitar(`/api/v1/builds/${id}`, { method: 'DELETE' });
+      await solicitar(`/api/v1/builders/${id}`, { method: 'DELETE' });
     } catch (err) {
       console.warn('No se pudo eliminar en el backend, removiendo localmente:', err);
     }
