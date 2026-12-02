@@ -1,43 +1,56 @@
-// src/services/auth.js
+
 import { solicitar } from './api';
 
 export const authService = {
+
+  // INICIAR SESIÓN
+  async login({ email, password }) {
+
+    const correo = email.trim().toLowerCase();
+
+    const respuesta = await solicitar('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        correo,
+        password
+      })
+    });
+
+    if (!respuesta?.token) {
+      throw new Error('El servidor no devolvió un token válido.');
+    }
+
+    return {
+      token: respuesta.token,
+      usuario: {
+        id: respuesta.id,
+        nombre: respuesta.usuario,
+        correo,
+        rol: respuesta.rol
+      }
+    };
+  },
+
+  // REGISTRAR USUARIO
   async registrar({ nombre, email, password }) {
-    // Apunta al endpoint real de creación de usuarios en tu UserControllerV1 (/api/v1/users)
-    const respuesta = await solicitar('/api/v1/users', {
+
+    const respuesta = await solicitar('/api/v1/users/register', {
       method: 'POST',
       body: JSON.stringify({
         nombre: nombre.trim(),
-        correo: email.trim().toLowerCase(), // 👈 Coincide exactamente con el atributo 'correo' de tu DTO en Java
+        correo: email.trim().toLowerCase(),
         password,
-        rol: 'CLIENTE', // Rol por defecto para registros web
-      }),
+        rol: 'CLIENTE'
+      })
     });
-    return { usuario: respuesta };
-  },
 
-  async login({ email, password }) {
-    try {
-      const usuarios = await solicitar('/api/v1/users');
-      const encontrado = usuarios.find(
-        (u) => (u.correo || u.email).toLowerCase() === email.trim().toLowerCase()
-      );
-
-      if (!encontrado) {
-        throw new Error('Correo o contraseña incorrectos.');
+    return {
+      usuario: {
+        id: respuesta.id,
+        nombre: respuesta.nombre,
+        correo: respuesta.correo,
+        rol: respuesta.rol
       }
-
-      return {
-        token: 'token-jwt-valido-' + encontrado.id,
-        usuario: {
-          id: encontrado.id,
-          nombre: encontrado.nombre,
-          correo: encontrado.correo || encontrado.email,
-          rol: encontrado.rol || 'CLIENTE',
-        },
-      };
-    } catch (error) {
-      throw new Error('Error al conectar con el servidor de autenticación: ' + error.message);
-    }
-  },
+    };
+  }
 };

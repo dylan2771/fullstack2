@@ -9,17 +9,16 @@ export function Cotizaciones({ usuario, onAgregar }) {
   const [cargando, setCargando] = useState(true);
   const [mensajeExito, setMensajeExito] = useState('');
 
-  // Cargar cotizaciones desde el builder-service a través del Gateway
+  // Cargar cotizaciones desde el builder-service a través del Gateway (Puerto 8080)
   useEffect(() => {
     const cargarCotizacionesBackend = async () => {
       if (!usuario) return;
       try {
-        // CORREGIDO: Usar /api/v1/builds para que el Gateway rutee correctamente al builder-service
-        const data = await solicitar('/api/v1/builds');
+        const data = await solicitar('/api/v1/builders');
         if (Array.isArray(data)) {
           const mapeadas = data.map((item) => ({
             id: String(item.id || `COT-${Date.now().toString().slice(-5)}`),
-            titulo: item.titulo || item.nombreArmado || 'Mi PC Armado',
+            titulo: item.titulo || item.nombreEnsamble || item.nombreArmado || 'Mi PC Armado',
             propietario: usuario.nombre || usuario.email,
             fecha: item.fecha || new Date().toLocaleDateString('es-CL'),
             totalWatts: item.totalWatts || item.consumoTotal || 0,
@@ -57,19 +56,38 @@ export function Cotizaciones({ usuario, onAgregar }) {
   }
 
   const handleGuardarCotizacion = async (datosCotizacion) => {
+    const itemsList = datosCotizacion.items || [];
+    
+    // Función auxiliar para buscar el ID de cada componente según su tipo/categoría
+    const buscarIdPorTipo = (tipo) => {
+      const encontrada = itemsList.find(i => 
+        i.tipo?.toLowerCase() === tipo.toLowerCase() || 
+        i.categoria?.toLowerCase() === tipo.toLowerCase() ||
+        i.nombre?.toLowerCase().includes(tipo.toLowerCase())
+      );
+      return encontrada?.id ? Number(encontrada.id) : 1; // Respaldo 1 si no viene explícito
+    };
+
+    // Payload adaptado exactamente al PcBuildRequestDTO del backend
     const nuevaPayload = {
-      titulo: datosCotizacion.titulo || 'Mi PC Armado',
-      totalWatts: datosCotizacion.totalWatts,
-      fuenteRecomendada: datosCotizacion.fuenteRecomendada,
-      subtotal: datosCotizacion.subtotal,
-      iva: datosCotizacion.iva,
-      totalFinal: datosCotizacion.totalFinal,
-      items: datosCotizacion.items
+      nombreEnsamble: datosCotizacion.titulo || 'Mi PC Armado',
+      userId: usuario?.id ? Number(usuario.id) : 1,
+      subtotal: Number(datosCotizacion.subtotal) || 0,
+      iva: Number(datosCotizacion.iva) || 0,
+      totalFinal: Number(datosCotizacion.totalFinal) || 0,
+      totalWatts: Number(datosCotizacion.totalWatts) || 0,
+      fuenteRecomendada: Number(datosCotizacion.fuenteRecomendada) || 500,
+      cpuId: buscarIdPorTipo('cpu') || buscarIdPorTipo('procesador'),
+      motherboardId: buscarIdPorTipo('motherboard') || buscarIdPorTipo('placa'),
+      ramId: buscarIdPorTipo('ram') || buscarIdPorTipo('memoria'),
+      gpuId: buscarIdPorTipo('gpu') || buscarIdPorTipo('tarjeta') || buscarIdPorTipo('video'),
+      storageId: buscarIdPorTipo('storage') || buscarIdPorTipo('almacenamiento') || buscarIdPorTipo('disco'),
+      psuId: buscarIdPorTipo('psu') || buscarIdPorTipo('fuente')
     };
 
     try {
-      // CORREGIDO: Usar /api/v1/builds para conectar con el backend
-      const respuestaBackend = await solicitar('/api/v1/builds', {
+      // AQUí ESTÁ EL 201 CREATED: Petición POST al builder-service a través del Gateway
+      const respuestaBackend = await solicitar('/api/v1/builders', {
         method: 'POST',
         body: JSON.stringify(nuevaPayload),
       });
@@ -82,7 +100,7 @@ export function Cotizaciones({ usuario, onAgregar }) {
       };
 
       setCotizaciones((prev) => [nueva, ...prev]);
-      setMensajeExito(`Cotización "${nueva.titulo}" guardada y sincronizada con éxito.`);
+      setMensajeExito(`Cotización "${nueva.titulo}" guardada en el servidor con éxito (201 Created).`);
     } catch (err) {
       console.warn('Error al guardar en el backend, guardando localmente:', err);
       const nuevaLocal = {
@@ -100,8 +118,7 @@ export function Cotizaciones({ usuario, onAgregar }) {
 
   const handleEliminarCotizacion = async (id) => {
     try {
-      // CORREGIDO: Usar /api/v1/builds para eliminar en el backend
-      await solicitar(`/api/v1/builds/${id}`, { method: 'DELETE' });
+      await solicitar(`/api/v1/builders/${id}`, { method: 'DELETE' });
     } catch (err) {
       console.warn('No se pudo eliminar en el backend, removiendo localmente:', err);
     }
